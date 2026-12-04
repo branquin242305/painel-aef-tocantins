@@ -782,16 +782,302 @@ function renderArlFeatures(features) {
 }
 
 // --------------------------------------------------------------------------
-// 4. RENDERIZAÇÃO DE AUTORIZAÇÕES IBAMA / SINAFLOR (PAMGIA)
+// 4. RENDERIZAÇÃO E BUSCA DE AUTORIZAÇÕES IBAMA / SINAFLOR (PAMGIA)
 // --------------------------------------------------------------------------
-function renderIbamaFeatures() {
-  if (!ibamaLayerGroup || typeof AUTORIZACOES_IBAMA_DATA === 'undefined') return;
+function normalizeIbamaText(str) {
+  if (!str) return "";
+  return String(str)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+function buildMojibakeTolerantRegex(asciiWord) {
+  // Permite que vogais/c no termo pesquisado casem também com caracteres mojibake legados (ex: SǟO -> sao)
+  const escaped = asciiWord.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const pattern = escaped.replace(/[aeiouc]/g, (ch) => `(?:${ch}|[^\\x00-\\x7f]+\\??)`);
+  return new RegExp(pattern, "i");
+}
+
+function matchIbamaCar(itemCar, query) {
+  const q = normalizeIbamaText(query);
+  if (!q) return true;
+  if (!itemCar || itemCar === "-") return false;
+  const c = normalizeIbamaText(itemCar);
+  if (c.includes(q)) return true;
+  const cClean = c.replace(/[^a-z0-9]/g, "");
+  const qClean = q.replace(/[^a-z0-9]/g, "");
+  return qClean.length > 0 && cClean.includes(qClean);
+}
+
+function matchIbamaImovel(itemImovel, query) {
+  const q = normalizeIbamaText(query);
+  if (!q) return true;
+  if (!itemImovel || itemImovel === "-") return false;
+  const targetNorm = normalizeIbamaText(itemImovel);
+  if (targetNorm.includes(q)) return true;
+
+  const words = q.split(/\s+/).filter(Boolean);
+  return words.every((w) => {
+    if (targetNorm.includes(w)) return true;
+    return buildMojibakeTolerantRegex(w).test(targetNorm);
+  });
+}
+
+function matchIbamaCpf(itemCpf, query) {
+  if (!query || !query.trim()) return true;
+  if (!itemCpf || itemCpf === "-") return false;
+
+  const rawTarget = String(itemCpf).toLowerCase().trim();
+  const rawQuery = String(query).toLowerCase().trim();
+  if (rawTarget.includes(rawQuery)) return true;
+
+  const t = rawTarget.replace(/[^0-9*]/g, "");
+  const q = rawQuery.replace(/[^0-9*]/g, "");
+  if (!q) return false;
+  if (t.includes(q)) return true;
+
+  if (q.length === t.length) {
+    for (let i = 0; i < t.length; i++) {
+      if (t[i] !== "*" && q[i] !== "*" && t[i] !== q[i]) return false;
+    }
+    return true;
+  }
+
+  // Busca parcial pelos primeiros dígitos visíveis antes da máscara (ex: "07123" casa com "07*******04")
+  if (q.length >= 2 && q.length < t.length && !q.includes("*")) {
+    const starIdx = t.indexOf("*");
+    const visiblePrefix = starIdx > 0 ? t.slice(0, starIdx) : t;
+    if (visiblePrefix.length >= 2 && q.startsWith(visiblePrefix)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function matchIbamaWordToken(tWord, qWord) {
+  if (tWord.includes(qWord)) return true;
+  if (!tWord.includes("*")) {
+    return buildMojibakeTolerantRegex(qWord).test(tWord);
+  }
+  if (tWord.length !== qWord.length) return false;
+  for (let i = 0; i < tWord.length; i++) {
+    const tc = tWord[i];
+    const qc = qWord[i];
+    if (tc === "*" || qc === "*") continue;
+    if (tc !== qc) {
+      // Tolerância para acento/mojibake na borda da palavra
+      if (/[^\x00-\x7f]/.test(tc)) continue;
+      return false;
+    }
+  }
+  return true;
+}
+
+function matchIbamaTitular(itemTitular, query) {
+  const q = normalizeIbamaText(query);
+  if (!q) return true;
+  if (!itemTitular || itemTitular === "-") return false;
+
+  const tNorm = normalizeIbamaText(itemTitular);
+  if (tNorm.includes(q)) return true;
+
+  const qTokens = q.replace(/[.,/]+/g, " ").split(/\s+/).filter(Boolean);
+  const tTokens = tNorm.replace(/[.,/]+/g, " ").split(/\s+/).filter(Boolean);
+  if (qTokens.length === 0) return true;
+
+  let tIdx = 0;
+  for (let qi = 0; qi < qTokens.length; qi++) {
+    let matched = false;
+    while (tIdx < tTokens.length) {
+      if (matchIbamaWordToken(tTokens[tIdx], qTokens[qi])) {
+        matched = true;
+        tIdx++;
+        break;
+      }
+      tIdx++;
+    }
+    if (!matched) return false;
+  }
+  return true;
+}
+
+window.searchIBAMA = function () {
+  if (typeof AUTORIZACOES_IBAMA_DATA === "undefined") {
+    alert("Base de Autorizações IBAMA / SINAFLOR ainda não carregada.");
+    return;
+  }
+
+  const car = document.getElementById("ibama-car").value.trim();
+  const imovel = document.getElementById("ibama-imovel").value.trim();
+  const cpf = document.getElementById("ibama-cpf").value.trim();
+  const titular = document.getElementById("ibama-titular").value.trim();
+
+  if (!car && !imovel && !cpf && !titular) {
+    window.clearIbamaSearch();
+    return;
+  }
+
+  const filtered = AUTORIZACOES_IBAMA_DATA.filter((item) =>
+    matchIbamaCar(item.car, car) &&
+    matchIbamaImovel(item.imovel, imovel) &&
+    matchIbamaCpf(item.cpf_cnpj, cpf) &&
+    matchIbamaTitular(item.titular, titular)
+  );
+
+  // Garantir que o tema IBAMA esteja visível no mapa ao consultar
+  if (window.isIbamaLayerVisible === false) {
+    window.toggleIbamaLayer(true);
+  }
+
+  const bounds = renderIbamaFeatures(filtered);
+  renderIbamaResultsList(filtered);
+
+  const feedbackEl = document.getElementById("ibama-search-feedback");
+  if (feedbackEl) {
+    const totalHa = filtered.reduce((acc, cur) => acc + (Number(cur.area_ha) || 0), 0);
+    if (filtered.length > 0) {
+      feedbackEl.className = "ibama-search-feedback visible ok";
+      feedbackEl.innerText = `${filtered.length.toLocaleString("pt-BR")} autorização(ões) IBAMA encontrada(s) • ${totalHa.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} ha`;
+    } else {
+      feedbackEl.className = "ibama-search-feedback visible empty";
+      feedbackEl.innerText = "Nenhuma autorização IBAMA encontrada para os critérios informados.";
+    }
+  }
+
+  if (filtered.length === 1) {
+    selectIbamaFeature(filtered[0]);
+  } else if (bounds && bounds.isValid()) {
+    map.fitBounds(bounds, { padding: [40, 40], maxZoom: 13 });
+  }
+};
+
+window.clearIbamaSearch = function (skipResultsReset) {
+  const fields = ["ibama-car", "ibama-imovel", "ibama-cpf", "ibama-titular"];
+  fields.forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.value = "";
+  });
+
+  const feedbackEl = document.getElementById("ibama-search-feedback");
+  if (feedbackEl) {
+    feedbackEl.className = "ibama-search-feedback";
+    feedbackEl.innerText = "";
+  }
+
+  if (typeof AUTORIZACOES_IBAMA_DATA !== "undefined") {
+    renderIbamaFeatures(AUTORIZACOES_IBAMA_DATA);
+  }
+
+  if (!skipResultsReset) {
+    const titleEl = document.getElementById("results-section-title");
+    if (titleEl) titleEl.innerText = "Registros NATURATINS";
+    renderResultsList(currentAEFsList);
+  }
+};
+
+function renderIbamaResultsList(dataList) {
+  const container = document.getElementById("results-container");
+  const titleEl = document.getElementById("results-section-title");
+  if (titleEl) {
+    titleEl.innerText = `IBAMA / SINAFLOR (${dataList.length.toLocaleString("pt-BR")})`;
+  }
+  if (!container) return;
+  container.innerHTML = "";
+
+  if (dataList.length === 0) {
+    container.innerHTML = `
+      <div style="text-align: center; padding: 2rem 1rem; color: var(--text-dim);">
+        <svg viewBox="0 0 24 24" style="width:36px; height:36px; stroke:#f97316; fill:none; stroke-width:1.5; margin-bottom:0.5rem;"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <p style="font-size: 0.85rem; font-weight:600; color:#fdba74;">Nenhuma autorização IBAMA encontrada</p>
+        <span style="font-size: 0.75rem;">Tente buscar por outro termo ou clique em "Mostrar Todos".</span>
+      </div>
+    `;
+    return;
+  }
+
+  const displayList = dataList.slice(0, 150);
+
+  displayList.forEach((item) => {
+    const card = document.createElement("div");
+    card.className = `aef-card ibama-card ${selectedAEF && selectedAEF.id === item.id ? "selected" : ""}`;
+    card.dataset.id = item.id;
+
+    const areaFmt = typeof item.area_ha === "number" ? item.area_ha.toLocaleString("pt-BR") : item.area_ha;
+    const carLine = item.car && item.car !== "-"
+      ? `<div class="ibama-card-meta"><strong>CAR:</strong> <span style="font-family:monospace; color:#fde047;">${item.car}</span></div>`
+      : "";
+
+    card.innerHTML = `
+      <div class="aef-card-top">
+        <span class="aef-number">${item.numero_aef || item.id}</span>
+        <span class="status-tag IBAMA">${item.status || "Emitida"}</span>
+      </div>
+      <div class="aef-title">${item.imovel || "Empreendimento Florestal"}</div>
+      <div class="ibama-card-meta">👤 ${item.titular || "-"} • <strong>CPF/CNPJ:</strong> ${item.cpf_cnpj || "-"}</div>
+      ${carLine}
+      <div class="aef-details">
+        <span>📍 ${item.municipio || "-"} - TO</span>
+        <span>🌲 ${areaFmt} ha</span>
+      </div>
+    `;
+
+    card.addEventListener("click", () => {
+      selectIbamaFeature(item);
+    });
+
+    container.appendChild(card);
+  });
+
+  if (dataList.length > 150) {
+    const moreNotice = document.createElement("div");
+    moreNotice.style.cssText = "text-align:center; padding:0.5rem; font-size:0.75rem; color:var(--text-dim); font-style:italic;";
+    moreNotice.innerText = `Exibindo 150 de ${dataList.length.toLocaleString("pt-BR")} registros IBAMA. Refine a busca para ver registros específicos.`;
+    container.appendChild(moreNotice);
+  }
+}
+
+function selectIbamaFeature(item) {
+  if (!item) return;
+  selectedAEF = item;
+
+  document.querySelectorAll(".aef-card").forEach((card) => {
+    if (card.dataset.id === item.id) {
+      card.classList.add("selected");
+      card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    } else {
+      card.classList.remove("selected");
+    }
+  });
+
+  if (item.geometry && item.geometry.length > 0) {
+    const polyBounds = L.polygon(item.geometry).getBounds();
+    if (polyBounds.isValid()) {
+      map.fitBounds(polyBounds, { padding: [50, 50], maxZoom: 14 });
+    } else if (item.centroide) {
+      map.flyTo(item.centroide, 13, { duration: 1.2 });
+    }
+  } else if (item.centroide) {
+    map.flyTo(item.centroide, 13, { duration: 1.2 });
+  }
+
+  openIbamaDetailDrawer(item);
+}
+
+function renderIbamaFeatures(dataList) {
+  if (!ibamaLayerGroup || typeof AUTORIZACOES_IBAMA_DATA === 'undefined') return null;
   ibamaLayerGroup.clearLayers();
+
+  const sourceList = Array.isArray(dataList) ? dataList : AUTORIZACOES_IBAMA_DATA;
+  const bounds = L.latLngBounds();
+  if (sourceList.length === 0) return bounds;
 
   const ibamaCanvasRenderer = L.canvas({ padding: 0.5, pane: 'ibamaPane' });
   const statusColor = "#f97316"; // Laranja PAMGIA / SINAFLOR
 
-  AUTORIZACOES_IBAMA_DATA.forEach((item) => {
+  sourceList.forEach((item) => {
     if (!item.geometry || item.geometry.length === 0) return;
 
     const poly = L.polygon(item.geometry, {
@@ -803,11 +1089,17 @@ function renderIbamaFeatures() {
       fillOpacity: 0.35
     });
 
+    const carRow = item.car && item.car !== "-"
+      ? `<p><strong style="color:#fff;">CAR:</strong> <span style="color:#ffd100; font-family:monospace;">${item.car}</span></p>`
+      : "";
+
     const tipContent = `
       <div class="aef-tooltip-card" style="border-left: 4px solid ${statusColor};">
         <div class="aef-tooltip-header"><span>🌳 IBAMA / SINAFLOR: ${item.numero_aef || item.id}</span></div>
         <div class="aef-tooltip-body">
           <p><strong style="color:#fff;">Imóvel:</strong> ${item.imovel || "-"}</p>
+          <p><strong style="color:#fff;">Proprietário:</strong> ${item.titular || "-"} (${item.cpf_cnpj || "-"})</p>
+          ${carRow}
           <p><strong style="color:#fff;">Órgão:</strong> ${item.nm_orgao || "IBAMA / NATURATINS"}</p>
           <p><strong style="color:#fff;">Município:</strong> ${item.municipio || "-"} - TO</p>
           <p><strong style="color:#fff;">Atividade:</strong> ${item.atividade || "-"}</p>
@@ -831,7 +1123,10 @@ function renderIbamaFeatures() {
     });
 
     ibamaLayerGroup.addLayer(poly);
+    bounds.extend(poly.getBounds());
   });
+
+  return bounds;
 }
 
 // Reset de Filtros
@@ -846,6 +1141,10 @@ window.resetFilters = function () {
     map.removeLayer(selectedMuniPolygon);
     selectedMuniPolygon = null;
   }
+
+  window.clearIbamaSearch(true);
+  const titleEl = document.getElementById("results-section-title");
+  if (titleEl) titleEl.innerText = "Registros NATURATINS";
 
   applyFilter(AEFS_DATA);
   window.resetMapView();
@@ -863,6 +1162,9 @@ function applyFilter(dataList) {
 // 5. SIDEBAR RESULTS
 // --------------------------------------------------------------------------
 function renderResultsList(dataList) {
+  const titleEl = document.getElementById("results-section-title");
+  if (titleEl) titleEl.innerText = "Registros NATURATINS";
+
   const container = document.getElementById("results-container");
   container.innerHTML = "";
 
@@ -1067,6 +1369,7 @@ function openDetailDrawer(itemOrId) {
   document.getElementById("drawer-nota").innerText = item.nota_tecnica;
 
   const badge = document.getElementById("drawer-status-badge");
+  badge.style.cssText = "";
   badge.className = `status-tag ${item.status}`;
   badge.innerText = item.status_label || item.status;
 
@@ -1103,7 +1406,7 @@ window.openIbamaDetailDrawer = function (item) {
   selectedAEF = item;
 
   document.getElementById("drawer-aef-number").innerText = `IBAMA / SINAFLOR: ${item.numero_aef || item.id}`;
-  document.getElementById("drawer-titular").innerText = item.titular || "-";
+  document.getElementById("drawer-titular").innerText = `${item.titular || "-"} (CPF/CNPJ: ${item.cpf_cnpj || "-"})`;
   document.getElementById("drawer-municipio").innerText = `${item.municipio || "-"} - TO`;
   document.getElementById("drawer-imovel").innerText = item.imovel || "-";
   document.getElementById("drawer-car").innerText = item.car || "-";

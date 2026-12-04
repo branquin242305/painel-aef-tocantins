@@ -737,6 +737,85 @@ body {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
 }
 
+.tab-btn-ibama {
+  grid-column: span 2;
+  flex-direction: row;
+  justify-content: center;
+  border-top: 1px solid rgba(249, 115, 22, 0.25);
+  color: #fdba74;
+}
+.tab-btn-ibama:hover {
+  background: rgba(249, 115, 22, 0.12);
+  color: #fed7aa;
+}
+.tab-btn-ibama.active {
+  background: linear-gradient(135deg, #c2410c 0%, #ea580c 100%);
+  color: #ffffff;
+  border-top-color: transparent;
+  box-shadow: 0 2px 10px rgba(249, 115, 22, 0.35);
+}
+
+.ibama-search-actions {
+  display: flex;
+  gap: 0.45rem;
+  align-items: stretch;
+}
+.btn-search-ibama {
+  flex: 1;
+  background: linear-gradient(135deg, #ea580c 0%, #c2410c 100%);
+  border-color: rgba(251, 146, 60, 0.35);
+}
+.btn-search-ibama:hover {
+  background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
+  box-shadow: 0 4px 15px rgba(249, 115, 22, 0.4);
+}
+.btn-search-ibama svg {
+  stroke: #fff7ed;
+}
+.btn-reset-ibama {
+  background: rgba(249, 115, 22, 0.12);
+  border: 1px solid rgba(249, 115, 22, 0.35);
+  color: #fdba74;
+  border-radius: var(--radius-sm);
+  padding: 0 0.7rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all var(--transition-fast);
+}
+.btn-reset-ibama:hover {
+  background: rgba(249, 115, 22, 0.24);
+  color: #ffffff;
+}
+.ibama-search-feedback {
+  margin-top: 0.55rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border-radius: var(--radius-sm);
+  display: none;
+  padding: 0.45rem 0.6rem;
+}
+.ibama-search-feedback.visible {
+  display: block;
+}
+.ibama-search-feedback.ok {
+  background: rgba(249, 115, 22, 0.14);
+  border: 1px solid rgba(249, 115, 22, 0.35);
+  color: #fdba74;
+}
+.ibama-search-feedback.empty {
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  color: #fca5a5;
+}
+.ibama-lgpd-hint {
+  margin-top: 0.55rem;
+  font-size: 0.7rem;
+  line-height: 1.35;
+  color: var(--text-dim);
+}
+
 /* Formulários de Consulta */
 .query-panel-content {
   display: none;
@@ -945,6 +1024,30 @@ body {
   background: rgba(168, 85, 247, 0.18);
   color: #c084fc;
   border: 1px solid rgba(168, 85, 247, 0.3);
+}
+
+.status-tag.IBAMA {
+  background: rgba(249, 115, 22, 0.18);
+  color: #fb923c;
+  border: 1px solid rgba(249, 115, 22, 0.35);
+}
+
+.aef-card.ibama-card {
+  border-left: 3px solid #f97316;
+}
+.aef-card.ibama-card.selected {
+  border-color: #f97316;
+  background: rgba(249, 115, 22, 0.15);
+  box-shadow: 0 0 15px rgba(249, 115, 22, 0.25);
+}
+.aef-card.ibama-card .aef-number {
+  color: #fb923c;
+}
+.ibama-card-meta {
+  font-size: 0.73rem;
+  color: var(--text-muted);
+  margin-bottom: 0.25rem;
+  word-break: break-word;
 }
 
 .aef-title {
