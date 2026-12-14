@@ -17,7 +17,16 @@
       ]
     },
     {
-      "source": "/(.*)\\.(js|css|png|jpg|jpeg|svg|geojson)",
+      "source": "/(app\\.js|styles\\.css)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/(.*)\\.(png|jpg|jpeg|svg|geojson)",
       "headers": [
         {
           "key": "Cache-Control",

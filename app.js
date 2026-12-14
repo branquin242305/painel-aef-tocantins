@@ -19,7 +19,17 @@ let pradLayerGroup = null;
 let muniSpatialIndex = [];
 let lastHoveredMuni = null;
 let muniHoverTooltip = null;
-let activeFeatureTooltipCount = 0;
+
+function hasActiveFeatureTooltip() {
+  let hasOther = false;
+  if (!map) return false;
+  map.eachLayer((layer) => {
+    if (layer instanceof L.Tooltip && layer !== muniHoverTooltip && map.hasLayer(layer)) {
+      hasOther = true;
+    }
+  });
+  return hasOther;
+}
 
 function fixMojibakeText(str) {
   if (!str || typeof str !== "string") return str || "";
@@ -113,16 +123,9 @@ function initMap() {
 
   map.on("tooltipopen", (e) => {
     if (e.tooltip !== muniHoverTooltip) {
-      activeFeatureTooltipCount++;
       if (muniHoverTooltip && map.hasLayer(muniHoverTooltip)) {
         map.removeLayer(muniHoverTooltip);
       }
-    }
-  });
-
-  map.on("tooltipclose", (e) => {
-    if (e.tooltip !== muniHoverTooltip && activeFeatureTooltipCount > 0) {
-      activeFeatureTooltipCount--;
     }
   });
 
@@ -149,7 +152,7 @@ function initMap() {
       coordsEl.innerText = `Lat: ${e.latlng.lat.toFixed(4)}° | Lng: ${e.latlng.lng.toFixed(4)}°${muniLabel} | SIRGAS 2000 / NATURATINS`;
     }
 
-    if (hoveredMuni && activeFeatureTooltipCount === 0) {
+    if (hoveredMuni && !hasActiveFeatureTooltip()) {
       muniHoverTooltip
         .setLatLng(e.latlng)
         .setContent(`<div class="muni-hover-pill"><span>📍 ${hoveredMuni.nomeDisplay}</span><span class="muni-uf">- ${hoveredMuni.uf}</span></div>`);
