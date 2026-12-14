@@ -1440,3 +1440,25 @@ body {
   color: #ffffff;
 }
 
+.muni-hover-pill {
+  background: rgba(15, 23, 42, 0.94);
+  border: 1.5px solid #ffd100;
+  color: #f8fafc;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-family: var(--font-family);
+  font-size: 0.78rem;
+  font-weight: 700;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65);
+  white-space: nowrap;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.muni-hover-pill .muni-uf {
+  color: #ffd100;
+  font-weight: 800;
+}
+
