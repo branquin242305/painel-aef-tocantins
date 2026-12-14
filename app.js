@@ -15,6 +15,7 @@ let selectedMuniPolygon = null;
 let arlLayerGroup = null;
 let currentArlList = [];
 let ibamaLayerGroup = null;
+let pradLayerGroup = null;
 
 // Inicialização quando o DOM estiver pronto
 document.addEventListener("DOMContentLoaded", () => {
@@ -27,6 +28,7 @@ document.addEventListener("DOMContentLoaded", () => {
   renderMunicipalBoundariesLayer();
   renderMapFeatures(AEFS_DATA);
   renderIbamaFeatures();
+  renderPradFeatures();
   syncThemeToggles();
 
   // Fechar menu dropdown ao clicar fora
@@ -72,6 +74,11 @@ function initMap() {
   map.getPane('ibamaPane').style.zIndex = 480;
   
   ibamaLayerGroup = L.featureGroup().addTo(map);
+
+  map.createPane('pradsPane');
+  map.getPane('pradsPane').style.zIndex = 470;
+
+  pradLayerGroup = L.featureGroup().addTo(map);
 
   // Carregar camada de fundo inicial (Satélite)
   switchTileLayer("satellite");
@@ -243,6 +250,9 @@ function syncThemeToggles() {
 
   const ibamaCb = document.getElementById("toggle-ibama");
   if (ibamaCb) window.toggleIbamaLayer(ibamaCb.checked);
+
+  const pradCb = document.getElementById("toggle-prad");
+  if (pradCb) window.togglePradLayer(pradCb.checked);
 }
 
 // 1. Limites Municipais (139 TO)
@@ -353,6 +363,35 @@ window.toggleIbamaLayer = function (show) {
       map.addLayer(ibamaLayerGroup);
     } else {
       map.removeLayer(ibamaLayerGroup);
+    }
+  }
+};
+
+// 5. Monitoramento de Reserva e APP (PRADs Aprovados)
+window.isPradLayerVisible = true;
+window.togglePradLayer = function (show) {
+  window.isPradLayerVisible = show;
+
+  const itemEl = document.getElementById("item-theme-prad");
+  const badgeEl = document.getElementById("status-badge-prad");
+  const cb = document.getElementById("toggle-prad");
+  if (cb && cb.checked !== show) cb.checked = show;
+
+  if (itemEl) {
+    if (show) itemEl.classList.add("theme-active");
+    else itemEl.classList.remove("theme-active");
+  }
+
+  if (badgeEl) {
+    badgeEl.innerText = show ? "● HABILITADO (VISÍVEL NO MAPA)" : "○ DESABILITADO (OCULTO)";
+    badgeEl.className = "theme-status-badge " + (show ? "status-on" : "status-off");
+  }
+
+  if (typeof pradLayerGroup !== 'undefined' && pradLayerGroup) {
+    if (show) {
+      map.addLayer(pradLayerGroup);
+    } else {
+      map.removeLayer(pradLayerGroup);
     }
   }
 };
@@ -1129,6 +1168,223 @@ function renderIbamaFeatures(dataList) {
   return bounds;
 }
 
+// --------------------------------------------------------------------------
+// 4B. MONITORAMENTO DE RESERVA E APP (PRADs APROVADOS - NATURATINS)
+// --------------------------------------------------------------------------
+window.searchPRAD = function () {
+  if (typeof PRADS_APROVADOS_DATA === "undefined") {
+    alert("Base de Monitoramento de Reserva e APP (PRADs) ainda não carregada.");
+    return;
+  }
+
+  const nome = document.getElementById("prad-nome").value.trim();
+  const car = document.getElementById("prad-car").value.trim();
+  const denom = document.getElementById("prad-denom").value.trim();
+
+  if (!nome && !car && !denom) {
+    window.clearPradSearch();
+    return;
+  }
+
+  const filtered = PRADS_APROVADOS_DATA.filter((item) => {
+    const matchNome = !nome || matchIbamaImovel(item.nome, nome);
+    const matchCar = !car || matchIbamaCar(item.car, car) || matchIbamaCar(item.ccar, car);
+    const matchDenom = !denom || (item.denom && item.denom.toUpperCase() === denom.toUpperCase());
+    return matchNome && matchCar && matchDenom;
+  });
+
+  if (window.isPradLayerVisible === false) {
+    window.togglePradLayer(true);
+  }
+
+  const bounds = renderPradFeatures(filtered);
+  renderPradResultsList(filtered);
+
+  const feedbackEl = document.getElementById("prad-search-feedback");
+  if (feedbackEl) {
+    const totalHa = filtered.reduce((acc, cur) => acc + (Number(cur.area_ha) || 0), 0);
+    if (filtered.length > 0) {
+      feedbackEl.className = "prad-search-feedback visible ok";
+      feedbackEl.innerText = `${filtered.length.toLocaleString("pt-BR")} área(s) de PRAD encontrada(s) • ${totalHa.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} ha`;
+    } else {
+      feedbackEl.className = "prad-search-feedback visible empty";
+      feedbackEl.innerText = "Nenhuma área encontrada para o Nome ou CAR informado.";
+    }
+  }
+
+  if (filtered.length === 1) {
+    selectPradFeature(filtered[0]);
+  } else if (bounds && bounds.isValid()) {
+    map.fitBounds(bounds, { padding: [40, 40], maxZoom: 13 });
+  }
+};
+
+window.clearPradSearch = function (skipResultsReset) {
+  const nomeEl = document.getElementById("prad-nome");
+  const carEl = document.getElementById("prad-car");
+  const denomEl = document.getElementById("prad-denom");
+  if (nomeEl) nomeEl.value = "";
+  if (carEl) carEl.value = "";
+  if (denomEl) denomEl.value = "";
+
+  const feedbackEl = document.getElementById("prad-search-feedback");
+  if (feedbackEl) {
+    feedbackEl.className = "prad-search-feedback";
+    feedbackEl.innerText = "";
+  }
+
+  if (typeof PRADS_APROVADOS_DATA !== "undefined") {
+    renderPradFeatures(PRADS_APROVADOS_DATA);
+  }
+
+  if (!skipResultsReset) {
+    const titleEl = document.getElementById("results-section-title");
+    if (titleEl) titleEl.innerText = "Registros NATURATINS";
+    renderResultsList(currentAEFsList);
+  }
+};
+
+function renderPradResultsList(dataList) {
+  const container = document.getElementById("results-container");
+  const titleEl = document.getElementById("results-section-title");
+  if (titleEl) {
+    titleEl.innerText = `Reserva e APP - PRADs (${dataList.length.toLocaleString("pt-BR")})`;
+  }
+  if (!container) return;
+  container.innerHTML = "";
+
+  if (dataList.length === 0) {
+    container.innerHTML = `
+      <div style="text-align: center; padding: 2rem 1rem; color: var(--text-dim);">
+        <svg viewBox="0 0 24 24" style="width:36px; height:36px; stroke:#06b6d4; fill:none; stroke-width:1.5; margin-bottom:0.5rem;"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <p style="font-size: 0.85rem; font-weight:600; color:#67e8f9;">Nenhum PRAD encontrado</p>
+        <span style="font-size: 0.75rem;">Verifique o nome ou número do CAR informado.</span>
+      </div>
+    `;
+    return;
+  }
+
+  dataList.slice(0, 150).forEach((item) => {
+    const card = document.createElement("div");
+    card.className = `aef-card prad-card ${selectedAEF && selectedAEF.id === item.id ? "selected" : ""}`;
+    card.dataset.id = item.id;
+
+    const areaFmt = typeof item.area_ha === "number" ? item.area_ha.toLocaleString("pt-BR", { maximumFractionDigits: 4 }) : item.area_ha;
+    const ccarPart = item.ccar && item.ccar !== "-" ? ` • <strong>CCAR:</strong> ${item.ccar}` : "";
+
+    card.innerHTML = `
+      <div class="aef-card-top">
+        <span class="aef-number">TC ${item.n_tc || item.id}</span>
+        <span class="status-tag PRAD">${item.denom || "APP/ARL"}</span>
+      </div>
+      <div class="aef-title">${item.nome || "-"}</div>
+      <div class="ibama-card-meta"><strong>CAR:</strong> <span style="font-family:monospace; color:#67e8f9;">${item.car || "-"}</span>${ccarPart}</div>
+      <div class="aef-details">
+        <span>📍 ${item.municipio || "-"} - TO</span>
+        <span>🛡️ ${areaFmt} ha</span>
+      </div>
+    `;
+
+    card.addEventListener("click", () => {
+      selectPradFeature(item);
+    });
+
+    container.appendChild(card);
+  });
+}
+
+function selectPradFeature(item) {
+  if (!item) return;
+  selectedAEF = item;
+
+  document.querySelectorAll(".aef-card").forEach((card) => {
+    if (card.dataset.id === item.id) {
+      card.classList.add("selected");
+      card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    } else {
+      card.classList.remove("selected");
+    }
+  });
+
+  if (item.geometry && item.geometry.length > 0) {
+    const polyBounds = L.polygon(item.geometry).getBounds();
+    if (polyBounds.isValid()) {
+      map.fitBounds(polyBounds, { padding: [50, 50], maxZoom: 14 });
+    } else if (item.centroide) {
+      map.flyTo(item.centroide, 13, { duration: 1.2 });
+    }
+  } else if (item.centroide) {
+    map.flyTo(item.centroide, 13, { duration: 1.2 });
+  }
+
+  openPradDetailDrawer(item);
+}
+
+function renderPradFeatures(dataList) {
+  if (!pradLayerGroup || typeof PRADS_APROVADOS_DATA === "undefined") return null;
+  pradLayerGroup.clearLayers();
+
+  const sourceList = Array.isArray(dataList) ? dataList : PRADS_APROVADOS_DATA;
+  const bounds = L.latLngBounds();
+  if (sourceList.length === 0) return bounds;
+
+  const pradCanvasRenderer = L.canvas({ padding: 0.5, pane: "pradsPane" });
+
+  sourceList.forEach((item) => {
+    if (!item.geometry || item.geometry.length === 0) return;
+
+    const isArl = item.denom && item.denom.toUpperCase() === "ARL";
+    const polyColor = isArl ? "#38bdf8" : "#06b6d4";
+
+    const poly = L.polygon(item.geometry, {
+      renderer: pradCanvasRenderer,
+      pane: "pradsPane",
+      color: polyColor,
+      weight: 2,
+      fillColor: polyColor,
+      fillOpacity: 0.4
+    });
+
+    const areaFmt = typeof item.area_ha === "number" ? item.area_ha.toLocaleString("pt-BR", { maximumFractionDigits: 4 }) : item.area_ha;
+    const ccarRow = item.ccar && item.ccar !== "-"
+      ? `<p><strong style="color:#fff;">CCAR:</strong> ${item.ccar}</p>`
+      : "";
+
+    const tipContent = `
+      <div class="aef-tooltip-card" style="border-left: 4px solid ${polyColor};">
+        <div class="aef-tooltip-header"><span>🛡️ Reserva e APP (PRAD): TC ${item.n_tc || item.id}</span></div>
+        <div class="aef-tooltip-body">
+          <p><strong style="color:#fff;">Proprietário:</strong> ${item.nome || "-"}</p>
+          <p><strong style="color:#fff;">CPF:</strong> ${item.cpf || "-"}</p>
+          <p><strong style="color:#fff;">CAR:</strong> <span style="color:#67e8f9; font-family:monospace;">${item.car || "-"}</span></p>
+          ${ccarRow}
+          <p><strong style="color:#fff;">Tipo:</strong> <span style="color:${polyColor}; font-weight:700;">${item.denom || "APP/ARL"}</span></p>
+          <p><strong style="color:#fff;">Área:</strong> ${areaFmt} ha</p>
+          <p><strong style="color:#fff;">Município:</strong> ${item.municipio || "-"} - TO</p>
+          <p><strong style="color:#fff;">Vigência TC:</strong> ${item.d_tc || "-"} a ${item.venc_tc || "-"} (${item.prazo_anos || "-"} anos)</p>
+        </div>
+      </div>
+    `;
+
+    poly.bindTooltip(tipContent, { sticky: true, opacity: 1.0 });
+
+    poly.on("mouseover", () => {
+      poly.setStyle({ fillOpacity: 0.75, weight: 3 });
+    });
+    poly.on("mouseout", () => {
+      poly.setStyle({ fillOpacity: 0.4, weight: 2 });
+    });
+    poly.on("click", () => {
+      openPradDetailDrawer(item);
+    });
+
+    pradLayerGroup.addLayer(poly);
+    bounds.extend(poly.getBounds());
+  });
+
+  return bounds;
+}
+
 // Reset de Filtros
 window.resetFilters = function () {
   document.getElementById("input-aef-num").value = "";
@@ -1143,6 +1399,7 @@ window.resetFilters = function () {
   }
 
   window.clearIbamaSearch(true);
+  window.clearPradSearch(true);
   const titleEl = document.getElementById("results-section-title");
   if (titleEl) titleEl.innerText = "Registros NATURATINS";
 
@@ -1427,6 +1684,37 @@ window.openIbamaDetailDrawer = function (item) {
   drawer.classList.add("active");
 };
 
+window.openPradDetailDrawer = function (item) {
+  selectedAEF = item;
+
+  const areaFmt = typeof item.area_ha === "number"
+    ? `${item.area_ha.toLocaleString("pt-BR", { maximumFractionDigits: 4 })} hectares`
+    : `${item.area_ha} hectares`;
+  const ccarInfo = item.ccar && item.ccar !== "-" ? ` | CCAR: ${item.ccar}` : "";
+  const obsInfo = item.obs && item.obs !== "-" ? ` | Obs: ${item.obs}` : "";
+
+  document.getElementById("drawer-aef-number").innerText = `PRAD / TC: ${item.n_tc || item.id}`;
+  document.getElementById("drawer-titular").innerText = `${item.nome || "-"} (CPF: ${item.cpf || "-"})`;
+  document.getElementById("drawer-municipio").innerText = `${item.municipio || "-"} - TO`;
+  document.getElementById("drawer-imovel").innerText = `Monitoramento de Reserva e APP (${item.denom || "APP/ARL"})`;
+  document.getElementById("drawer-car").innerText = `${item.car || "-"}${ccarInfo}`;
+  document.getElementById("drawer-area").innerText = areaFmt;
+  document.getElementById("drawer-emissao").innerText = item.d_tc || "-";
+  document.getElementById("drawer-validade").innerText = item.venc_tc || "-";
+  document.getElementById("drawer-atividade").innerText = `PRAD Aprovado — Recuperação de ${item.denom || "Reserva/APP"} (Prazo: ${item.prazo_anos || "-"} anos)`;
+  document.getElementById("drawer-nota").innerText = `Termo de Compromisso ${item.n_tc || "-"}${obsInfo}`;
+
+  const badge = document.getElementById("drawer-status-badge");
+  badge.className = "status-tag ATIVA";
+  badge.innerText = `PRAD ${item.denom || "APROVADO"}`;
+  badge.style.backgroundColor = "#cffafe";
+  badge.style.color = "#155e75";
+  badge.style.border = "1px solid #06b6d4";
+
+  const drawer = document.getElementById("detail-drawer");
+  drawer.classList.add("active");
+};
+
 window.closeDetailDrawer = function () {
   const drawer = document.getElementById("detail-drawer");
   drawer.classList.remove("active");
@@ -1455,11 +1743,21 @@ window.zoomToCurrentAEF = function () {
 
 window.printAEFReport = function () {
   if (!selectedAEF) return;
+  const procNum = selectedAEF.numero_aef || (selectedAEF.n_tc ? `TC ${selectedAEF.n_tc}` : selectedAEF.id) || "-";
+  const statusLbl = selectedAEF.status_label || selectedAEF.status || (selectedAEF.denom ? `PRAD ${selectedAEF.denom}` : "ATIVO");
+  const titularLbl = selectedAEF.titular || (selectedAEF.nome ? `${selectedAEF.nome} (CPF: ${selectedAEF.cpf || "-"})` : "-");
+  const imovelLbl = selectedAEF.imovel || (selectedAEF.denom ? `Monitoramento de Reserva e APP (${selectedAEF.denom})` : "-");
+  const emissaoLbl = selectedAEF.emissao || selectedAEF.d_tc || "-";
+  const validadeLbl = selectedAEF.validade || selectedAEF.venc_tc || "-";
+  const ativLbl = selectedAEF.atividade || (selectedAEF.denom ? `PRAD Aprovado - ${selectedAEF.denom}` : "-");
+  const notaLbl = selectedAEF.nota_tecnica || selectedAEF.obs || "-";
+  const areaLbl = typeof selectedAEF.area_ha === "number" ? selectedAEF.area_ha.toLocaleString("pt-BR") : (selectedAEF.area_ha || "-");
+
   const printWindow = window.open("", "_blank");
   printWindow.document.write(`
     <html>
       <head>
-        <title>NATURATINS - Relatório AEF ${selectedAEF.numero_aef}</title>
+        <title>NATURATINS - Relatório ${procNum}</title>
         <style>
           body { font-family: sans-serif; padding: 20px; line-height: 1.6; color: #1e293b; }
           .header-brand { text-align: center; border-bottom: 3px solid #2b3294; padding-bottom: 10px; margin-bottom: 20px; }
@@ -1474,21 +1772,21 @@ window.printAEFReport = function () {
       <body>
         <div class="header-brand">
           <h1>INSTITUTO NATUREZA DO TOCANTINS - NATURATINS</h1>
-          <h3>FICHA TÉCNICA DE AUTORIZAÇÃO FLORESTAL (AEF)</h3>
+          <h3>FICHA TÉCNICA GEOESPACIAL</h3>
         </div>
         <div class="status-box">
-          <strong>Processo N°:</strong> ${selectedAEF.numero_aef}<br>
-          <strong>Status:</strong> ${selectedAEF.status_label}<br>
-          <strong>Emissão:</strong> ${selectedAEF.emissao} | <strong>Validade:</strong> ${selectedAEF.validade}
+          <strong>Processo / TC N°:</strong> ${procNum}<br>
+          <strong>Status:</strong> ${statusLbl}<br>
+          <strong>Emissão:</strong> ${emissaoLbl} | <strong>Validade:</strong> ${validadeLbl}
         </div>
         <table>
-          <tr><th>Requerente / Titular</th><td>${selectedAEF.titular}</td></tr>
-          <tr><th>Imóvel / Processo</th><td>${selectedAEF.imovel}</td></tr>
-          <tr><th>Município</th><td>${selectedAEF.municipio} - TO</td></tr>
-          <tr><th>Código CAR</th><td>${selectedAEF.car}</td></tr>
-          <tr><th>Área Autorizada</th><td>${selectedAEF.area_ha.toLocaleString("pt-BR")} hectares</td></tr>
-          <tr><th>Atividade Autorizada</th><td>${selectedAEF.atividade}</td></tr>
-          <tr><th>Notas Técnicas CIGMA</th><td>${selectedAEF.nota_tecnica}</td></tr>
+          <tr><th>Requerente / Titular</th><td>${titularLbl}</td></tr>
+          <tr><th>Imóvel / Processo</th><td>${imovelLbl}</td></tr>
+          <tr><th>Município</th><td>${selectedAEF.municipio || "-"} - TO</td></tr>
+          <tr><th>Código CAR</th><td>${selectedAEF.car || "-"}</td></tr>
+          <tr><th>Área</th><td>${areaLbl} hectares</td></tr>
+          <tr><th>Atividade / Tipo</th><td>${ativLbl}</td></tr>
+          <tr><th>Notas Técnicas / Observações</th><td>${notaLbl}</td></tr>
         </table>
         <br><br>
         <p style="font-size:0.8rem; color:#64748b; text-align:center;">Emitido via Painel Geográfico Oficial NATURATINS em ${new Date().toLocaleDateString("pt-BR")}</p>

@@ -395,6 +395,11 @@ body {
   box-shadow: 0 0 6px rgba(249, 115, 22, 0.7);
 }
 
+.dot-prad {
+  background-color: #06b6d4;
+  box-shadow: 0 0 6px rgba(6, 182, 212, 0.75);
+}
+
 .theme-title {
   font-size: 0.82rem;
   font-weight: 700;
@@ -461,6 +466,17 @@ body {
   color: #fb923c;
   background: rgba(249, 115, 22, 0.18);
   border: 1px solid rgba(249, 115, 22, 0.45);
+}
+
+/* Estado Ativo do Tema - Monitoramento de Reserva e APP (PRADs) */
+.theme-item-prad.theme-active {
+  border-left-color: #06b6d4;
+  background: rgba(6, 182, 212, 0.08);
+}
+.theme-item-prad.theme-active .theme-status-badge.status-on {
+  color: #22d3ee;
+  background: rgba(6, 182, 212, 0.18);
+  border: 1px solid rgba(6, 182, 212, 0.45);
 }
 
 /* Estado Desabilitado do Tema */
@@ -551,6 +567,12 @@ body {
   background-color: #f97316;
   border-color: #fb923c;
   box-shadow: 0 0 10px rgba(249, 115, 22, 0.6);
+}
+
+.switch-toggle input:checked + .slider-prad {
+  background-color: #06b6d4;
+  border-color: #22d3ee;
+  box-shadow: 0 0 10px rgba(6, 182, 212, 0.6);
 }
 
 /* Área de Conteúdo Split (Sidebar + Mapa) */
@@ -738,10 +760,6 @@ body {
 }
 
 .tab-btn-ibama {
-  grid-column: span 2;
-  flex-direction: row;
-  justify-content: center;
-  border-top: 1px solid rgba(249, 115, 22, 0.25);
   color: #fdba74;
 }
 .tab-btn-ibama:hover {
@@ -751,8 +769,70 @@ body {
 .tab-btn-ibama.active {
   background: linear-gradient(135deg, #c2410c 0%, #ea580c 100%);
   color: #ffffff;
-  border-top-color: transparent;
   box-shadow: 0 2px 10px rgba(249, 115, 22, 0.35);
+}
+
+.tab-btn-prad {
+  color: #67e8f9;
+}
+.tab-btn-prad:hover {
+  background: rgba(6, 182, 212, 0.12);
+  color: #a5f3fc;
+}
+.tab-btn-prad.active {
+  background: linear-gradient(135deg, #0e7490 0%, #0891b2 100%);
+  color: #ffffff;
+  box-shadow: 0 2px 10px rgba(6, 182, 212, 0.35);
+}
+
+.btn-search-prad {
+  flex: 1;
+  background: linear-gradient(135deg, #0891b2 0%, #0e7490 100%);
+  border-color: rgba(34, 211, 238, 0.35);
+}
+.btn-search-prad:hover {
+  background: linear-gradient(135deg, #06b6d4 0%, #0891b2 100%);
+  box-shadow: 0 4px 15px rgba(6, 182, 212, 0.4);
+}
+.btn-search-prad svg {
+  stroke: #ecfeff;
+}
+.btn-reset-prad {
+  background: rgba(6, 182, 212, 0.12);
+  border: 1px solid rgba(6, 182, 212, 0.35);
+  color: #67e8f9;
+  border-radius: var(--radius-sm);
+  padding: 0 0.7rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all var(--transition-fast);
+}
+.btn-reset-prad:hover {
+  background: rgba(6, 182, 212, 0.24);
+  color: #ffffff;
+}
+.prad-search-feedback {
+  margin-top: 0.55rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border-radius: var(--radius-sm);
+  display: none;
+  padding: 0.45rem 0.6rem;
+}
+.prad-search-feedback.visible {
+  display: block;
+}
+.prad-search-feedback.ok {
+  background: rgba(6, 182, 212, 0.14);
+  border: 1px solid rgba(6, 182, 212, 0.35);
+  color: #67e8f9;
+}
+.prad-search-feedback.empty {
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  color: #fca5a5;
 }
 
 .ibama-search-actions {
@@ -1048,6 +1128,24 @@ body {
   color: var(--text-muted);
   margin-bottom: 0.25rem;
   word-break: break-word;
+}
+
+.status-tag.PRAD {
+  background: rgba(6, 182, 212, 0.18);
+  color: #22d3ee;
+  border: 1px solid rgba(6, 182, 212, 0.35);
+}
+
+.aef-card.prad-card {
+  border-left: 3px solid #06b6d4;
+}
+.aef-card.prad-card.selected {
+  border-color: #06b6d4;
+  background: rgba(6, 182, 212, 0.15);
+  box-shadow: 0 0 15px rgba(6, 182, 212, 0.25);
+}
+.aef-card.prad-card .aef-number {
+  color: #22d3ee;
 }
 
 .aef-title {

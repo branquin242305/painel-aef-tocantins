@@ -174,6 +174,23 @@
                 <span class="slider-round slider-ibama"></span>
               </label>
             </div>
+
+            <!-- Tema 5: Monitoramento de Reserva e APP (PRADs Aprovados) -->
+            <div class="menu-dropdown-item theme-item-prad theme-active" id="item-theme-prad" onclick="window.handleThemeItemClick(event, 'toggle-prad')" title="Clique para ativar/desativar Monitoramento de Reserva e APP (PRADs Aprovados)">
+              <div class="theme-info-box">
+                <div class="theme-title-line">
+                  <span class="theme-color-indicator dot-prad"></span>
+                  <span class="theme-title">Monitoramento de Reserva e APP</span>
+                </div>
+                <div class="theme-status-line">
+                  <span class="theme-status-badge status-on" id="status-badge-prad">● HABILITADO (VISÍVEL NO MAPA)</span>
+                </div>
+              </div>
+              <label class="switch-toggle" onclick="event.stopPropagation()">
+                <input type="checkbox" id="toggle-prad" checked onchange="window.togglePradLayer(this.checked)">
+                <span class="slider-round slider-prad"></span>
+              </label>
+            </div>
           </div>
         </div>
       </div>
@@ -279,7 +296,11 @@
             </button>
             <button class="tab-btn tab-btn-ibama" data-tab="tab-ibama" id="tab-btn-ibama" title="Consultar Autorizações IBAMA / SINAFLOR (TO)">
               <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-              <span>5. IBAMA / SINAFLOR</span>
+              <span>5. IBAMA</span>
+            </button>
+            <button class="tab-btn tab-btn-prad" data-tab="tab-prad" id="tab-btn-prad" title="Monitoramento de Reserva e APP (PRADs Aprovados)">
+              <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              <span>6. Reserva e APP</span>
             </button>
           </div>
 
@@ -440,6 +461,50 @@
             </p>
           </form>
         </div>
+
+        <!-- Conteúdo da Consulta 6: Monitoramento de Reserva e APP (PRADs Aprovados) -->
+        <div class="query-panel-content" id="tab-prad">
+          <form id="form-search-prad" onsubmit="event.preventDefault(); window.searchPRAD();">
+            <div class="form-group">
+              <label for="prad-nome">Nome do Proprietário</label>
+              <div class="input-wrapper">
+                <svg class="input-icon" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+                <input type="text" id="prad-nome" class="form-input" placeholder="Ex: Luis Eduardo, Fabrício..." autocomplete="off">
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="prad-car">Número do CAR</label>
+              <div class="input-wrapper">
+                <svg class="input-icon" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+                <input type="text" id="prad-car" class="form-input" placeholder="Ex: 717215, 1368109..." autocomplete="off">
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="prad-denom">Área / Denominação</label>
+              <div class="input-wrapper">
+                <svg class="input-icon" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                <select id="prad-denom" class="form-select" onchange="window.searchPRAD()">
+                  <option value="">-- Todos (APP e Reserva Legal/ARL) --</option>
+                  <option value="APP">APP (Área de Preservação Permanente)</option>
+                  <option value="ARL">ARL (Reserva Legal)</option>
+                </select>
+              </div>
+            </div>
+            <div class="ibama-search-actions">
+              <button type="submit" class="btn-search btn-search-prad">
+                <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <span>Buscar Reserva e APP</span>
+              </button>
+              <button type="button" class="btn-reset-prad" onclick="window.clearPradSearch()" title="Exibir todos os 122 PRADs no mapa">
+                Mostrar Todos
+              </button>
+            </div>
+            <div id="prad-search-feedback" class="prad-search-feedback"></div>
+            <p class="ibama-lgpd-hint">
+              🛡️ Base: <strong>PRADs Aprovados</strong> (Termos de Compromisso de Recuperação de APP e Reserva Legal - NATURATINS).
+            </p>
+          </form>
+        </div>
       </div>
 
         <!-- SEÇÃO 3: RESULTADOS ENCONTRADOS -->
@@ -567,6 +632,7 @@
   <script src="autorizacoes_ibama_1.js"></script>
   <script src="autorizacoes_ibama_2.js"></script>
   <script src="autorizacoes_ibama_3.js"></script>
+  <script src="prads_aprovados.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
