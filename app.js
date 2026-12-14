@@ -16,6 +16,25 @@ let arlLayerGroup = null;
 let currentArlList = [];
 let ibamaLayerGroup = null;
 let pradLayerGroup = null;
+let muniSpatialIndex = [];
+let lastHoveredMuni = null;
+let muniHoverTooltip = null;
+let activeFeatureTooltipCount = 0;
+
+function fixMojibakeText(str) {
+  if (!str || typeof str !== "string") return str || "";
+  try {
+    const bytes = new Uint8Array(str.length);
+    for (let i = 0; i < str.length; i++) {
+      const code = str.charCodeAt(i);
+      if (code > 255) return str;
+      bytes[i] = code;
+    }
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch (e) {
+    return str;
+  }
+}
 
 // Inicialização quando o DOM estiver pronto
 document.addEventListener("DOMContentLoaded", () => {
@@ -83,11 +102,72 @@ function initMap() {
   // Carregar camada de fundo inicial (Satélite)
   switchTileLayer("satellite");
 
-  // Rastreamento de coordenadas no rodapé do mapa
+  muniHoverTooltip = L.tooltip({
+    sticky: false,
+    interactive: false,
+    direction: "top",
+    offset: [0, -14],
+    opacity: 1.0,
+    className: "muni-hover-tooltip"
+  });
+
+  map.on("tooltipopen", (e) => {
+    if (e.tooltip !== muniHoverTooltip) {
+      activeFeatureTooltipCount++;
+      if (muniHoverTooltip && map.hasLayer(muniHoverTooltip)) {
+        map.removeLayer(muniHoverTooltip);
+      }
+    }
+  });
+
+  map.on("tooltipclose", (e) => {
+    if (e.tooltip !== muniHoverTooltip && activeFeatureTooltipCount > 0) {
+      activeFeatureTooltipCount--;
+    }
+  });
+
+  // Rastreamento de coordenadas e nome do município sob o cursor
   map.on("mousemove", (e) => {
+    const hoveredMuni = findMunicipalityAtPoint(e.latlng.lat, e.latlng.lng);
+
+    if (hoveredMuni !== lastHoveredMuni) {
+      if (lastHoveredMuni && lastHoveredMuni.muniGroup) {
+        lastHoveredMuni.muniGroup.setStyle(lastHoveredMuni.baseStyle);
+      }
+      if (hoveredMuni && hoveredMuni.muniGroup && window.isLimitesLayerVisible !== false) {
+        hoveredMuni.muniGroup.setStyle({
+          weight: 2.5,
+          color: "#ffffff"
+        });
+      }
+      lastHoveredMuni = hoveredMuni;
+    }
+
     const coordsEl = document.getElementById("map-coords");
     if (coordsEl) {
-      coordsEl.innerText = `Lat: ${e.latlng.lat.toFixed(4)}° | Lng: ${e.latlng.lng.toFixed(4)}° | SIRGAS 2000 / NATURATINS`;
+      const muniLabel = hoveredMuni ? ` | 📍 ${hoveredMuni.nomeDisplay} - ${hoveredMuni.uf}` : "";
+      coordsEl.innerText = `Lat: ${e.latlng.lat.toFixed(4)}° | Lng: ${e.latlng.lng.toFixed(4)}°${muniLabel} | SIRGAS 2000 / NATURATINS`;
+    }
+
+    if (hoveredMuni && activeFeatureTooltipCount === 0) {
+      muniHoverTooltip
+        .setLatLng(e.latlng)
+        .setContent(`<div class="muni-hover-pill"><span>📍 ${hoveredMuni.nomeDisplay}</span><span class="muni-uf">- ${hoveredMuni.uf}</span></div>`);
+      if (!map.hasLayer(muniHoverTooltip)) {
+        muniHoverTooltip.addTo(map);
+      }
+    } else if (muniHoverTooltip && map.hasLayer(muniHoverTooltip)) {
+      map.removeLayer(muniHoverTooltip);
+    }
+  });
+
+  map.on("mouseout", () => {
+    if (lastHoveredMuni && lastHoveredMuni.muniGroup) {
+      lastHoveredMuni.muniGroup.setStyle(lastHoveredMuni.baseStyle);
+      lastHoveredMuni = null;
+    }
+    if (muniHoverTooltip && map.hasLayer(muniHoverTooltip)) {
+      map.removeLayer(muniHoverTooltip);
     }
   });
 }
@@ -171,6 +251,36 @@ function setupLayerSwitcher() {
 // --------------------------------------------------------------------------
 // 2. CAMADA DE LIMITES MUNICIPAIS DO TOCANTINS (TOPOLOGIA GEOESPACIAL PERFEITA)
 // --------------------------------------------------------------------------
+function isPointInsideMuniEntry(lat, lng, entry) {
+  const ob = entry.overallBBox;
+  if (lat < ob.minLat || lat > ob.maxLat || lng < ob.minLng || lng > ob.maxLng) {
+    return false;
+  }
+  const pt = [lat, lng];
+  for (let i = 0; i < entry.parts.length; i++) {
+    const part = entry.parts[i];
+    const b = part.bbox;
+    if (lat >= b.minLat && lat <= b.maxLat && lng >= b.minLng && lng <= b.maxLng) {
+      if (isPointInRing(pt, part.ring)) return true;
+    }
+  }
+  return false;
+}
+
+function findMunicipalityAtPoint(lat, lng) {
+  if (!muniSpatialIndex || muniSpatialIndex.length === 0) return null;
+  if (lastHoveredMuni && isPointInsideMuniEntry(lat, lng, lastHoveredMuni)) {
+    return lastHoveredMuni;
+  }
+  for (let i = 0; i < muniSpatialIndex.length; i++) {
+    const entry = muniSpatialIndex[i];
+    if (entry !== lastHoveredMuni && isPointInsideMuniEntry(lat, lng, entry)) {
+      return entry;
+    }
+  }
+  return null;
+}
+
 function renderMunicipalBoundariesLayer() {
   if (typeof LIMITES_MUNICIPAIS_DATA === "undefined") return;
 
@@ -179,6 +289,7 @@ function renderMunicipalBoundariesLayer() {
   }
 
   limitesLayerGroup = L.layerGroup();
+  muniSpatialIndex = [];
 
   LIMITES_MUNICIPAIS_DATA.forEach((muni) => {
     const rawParts = muni.parts || [muni.polygon || muni.geometry];
@@ -192,30 +303,36 @@ function renderMunicipalBoundariesLayer() {
       opacity: 0.85,
       dashArray: null,
       fill: false, // Sem preenchimento opaco para não interceptar eventos de mouse das AEFs
-      interactive: false // Desativa eventos de mouse para permitir tooltip das AEFs
+      interactive: false // Mantém eventos livres para camadas superiores; hover municipal usa índice espacial
     };
+
+    const indexedParts = [];
+    let oMinLat = Infinity, oMaxLat = -Infinity, oMinLng = Infinity, oMaxLng = -Infinity;
 
     rawParts.forEach((partPts) => {
       if (!partPts || partPts.length === 0) return;
       const poly = L.polygon(partPts, baseStyle);
       muniGroup.addLayer(poly);
+
+      const bbox = getGeometryBBox(partPts);
+      indexedParts.push({ ring: partPts, bbox });
+      if (bbox.minLat < oMinLat) oMinLat = bbox.minLat;
+      if (bbox.maxLat > oMaxLat) oMaxLat = bbox.maxLat;
+      if (bbox.minLng < oMinLng) oMinLng = bbox.minLng;
+      if (bbox.maxLng > oMaxLng) oMaxLng = bbox.maxLng;
     });
 
-    muniGroup.on("mouseover", () => {
-      muniGroup.setStyle({
-        weight: 2.5,
-        color: "#ffffff"
+    if (indexedParts.length > 0) {
+      muniSpatialIndex.push({
+        nome: muni.nome,
+        nomeDisplay: fixMojibakeText(muni.nome),
+        uf: muni.uf || "TO",
+        muniGroup,
+        baseStyle,
+        overallBBox: { minLat: oMinLat, maxLat: oMaxLat, minLng: oMinLng, maxLng: oMaxLng },
+        parts: indexedParts
       });
-    });
-
-    muniGroup.on("mouseout", () => {
-      muniGroup.setStyle(baseStyle);
-    });
-
-    muniGroup.on("click", () => {
-      document.getElementById("select-municipio").value = muni.nome;
-      window.searchByMunicipality();
-    });
+    }
 
     limitesLayerGroup.addLayer(muniGroup);
   });
@@ -256,7 +373,9 @@ function syncThemeToggles() {
 }
 
 // 1. Limites Municipais (139 TO)
+window.isLimitesLayerVisible = true;
 window.toggleLimitesMunicipaisLayer = function (show) {
+  window.isLimitesLayerVisible = show;
   const itemEl = document.getElementById("item-theme-limites");
   const badgeEl = document.getElementById("status-badge-limites");
   const cb = document.getElementById("toggle-limites-muni-menu");
@@ -431,23 +550,24 @@ function populateMunicipalityDropdowns() {
     ? LIMITES_MUNICIPAIS_DATA
     : MUNICIPOS_DATA;
 
-  const sorted = [...sourceData].sort((a, b) => a.nome.localeCompare(b.nome));
+  const sorted = [...sourceData].sort((a, b) => fixMojibakeText(a.nome).localeCompare(fixMojibakeText(b.nome)));
 
   sorted.forEach((muni) => {
+    const label = `${fixMojibakeText(muni.nome)} (${muni.uf || 'TO'})`;
     const opt1 = document.createElement("option");
     opt1.value = muni.nome;
-    opt1.textContent = `${muni.nome} (${muni.uf || 'TO'})`;
+    opt1.textContent = label;
     selectMuni.appendChild(opt1);
 
     const opt2 = document.createElement("option");
     opt2.value = muni.nome;
-    opt2.textContent = `${muni.nome} (${muni.uf || 'TO'})`;
+    opt2.textContent = label;
     comboMuni.appendChild(opt2);
     
     if (arlMuni) {
       const opt3 = document.createElement("option");
       opt3.value = muni.nome;
-      opt3.textContent = `${muni.nome} (${muni.uf || 'TO'})`;
+      opt3.textContent = label;
       arlMuni.appendChild(opt3);
     }
   });
